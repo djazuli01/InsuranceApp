@@ -1,105 +1,83 @@
-import { useCallback, useEffect, useState } from 'react'
-import { fetchDashboardApplications, fetchDashboardSummary } from './api/dashboardApi'
-import { ApplicationTable } from './components/ApplicationTable'
-import { SummaryCards } from './components/SummaryCards'
-import type { DashboardSummary, InsuranceApplication } from './types/insurance'
+import { useEffect, useState } from 'react'
+import { Navbar } from './components/Navbar'
+import { AuthProvider, useAuth } from './context/AuthContext'
+import { useHashRoute, type AppRoute } from './hooks/useHashRoute'
+import { ApplicationDetailPage } from './pages/ApplicationDetailPage'
+import { ApplicationsManagePage } from './pages/ApplicationsManagePage'
+import { DashboardPage } from './pages/DashboardPage'
+import { LoginPage } from './pages/LoginPage'
+import { RegisterPage } from './pages/RegisterPage'
 
-function App() {
-  const [summary, setSummary] = useState<DashboardSummary | null>(null)
-  const [applications, setApplications] = useState<InsuranceApplication[]>([])
-  const [totalCount, setTotalCount] = useState(0)
-  const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+function AppRouter() {
+  const [route, navigate] = useHashRoute()
+  const { isAuthenticated } = useAuth()
 
-  const loadDashboard = useCallback(async (signal?: AbortSignal) => {
-    setIsLoading(true)
-    setError(null)
+  const [registeredUsername, setRegisteredUsername] = useState('')
+  const [loginSuccessBanner, setLoginSuccessBanner] = useState<string | null>(null)
+  const [pendingRoute, setPendingRoute] = useState<AppRoute | null>(null)
 
-    try {
-      const [summaryData, applicationsPage] = await Promise.all([
-        fetchDashboardSummary(signal),
-        fetchDashboardApplications({ page: 1, pageSize: 10, sort: 'createdAt desc' }, signal),
-      ])
-
-      setSummary(summaryData)
-      setApplications(applicationsPage.data)
-      setTotalCount(applicationsPage.totalCount)
-    } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') {
-        return
-      }
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to load dashboard data. Please try again.',
-      )
-    } finally {
-      if (!signal?.aborted) {
-        setIsLoading(false)
-      }
-    }
-  }, [])
+  const isProtectedRoute = route.page === 'manage' || route.page === 'detail'
 
   useEffect(() => {
-    const controller = new AbortController()
-    void loadDashboard(controller.signal)
-    return () => controller.abort()
-  }, [loadDashboard])
+    if (isProtectedRoute && !isAuthenticated) {
+      setPendingRoute(route)
+      navigate({ page: 'login' })
+    }
+  }, [isProtectedRoute, isAuthenticated, route, navigate])
+
+  const handleRegistered = (username: string) => {
+    setRegisteredUsername(username)
+    setLoginSuccessBanner(`Account "${username}" created. Please sign in to continue.`)
+    navigate({ page: 'login' })
+  }
+
+  const handleLoginSuccess = () => {
+    const target = pendingRoute ?? { page: 'manage' as const }
+    setPendingRoute(null)
+    navigate(target)
+  }
+
+  const renderPage = () => {
+    if (route.page === 'login') {
+      return (
+        <LoginPage
+          initialUsername={registeredUsername}
+          successBanner={loginSuccessBanner}
+          onClearSuccessBanner={() => setLoginSuccessBanner(null)}
+          onSuccess={handleLoginSuccess}
+          onNavigate={navigate}
+        />
+      )
+    }
+
+    if (route.page === 'register') {
+      return <RegisterPage onRegistered={handleRegistered} onNavigate={navigate} />
+    }
+
+    if (route.page === 'manage' && isAuthenticated) {
+      return <ApplicationsManagePage onNavigate={navigate} />
+    }
+
+    if (route.page === 'detail' && isAuthenticated) {
+      return <ApplicationDetailPage applicationId={route.id} onNavigate={navigate} />
+    }
+
+    return <DashboardPage />
+  }
 
   return (
-    <div className="page">
-      <div className="container">
-        <header className="dashboard-header">
-          <div>
-            <p className="eyebrow">Overview</p>
-            <h1>Insurance Application Dashboard</h1>
-          </div>
-          <button
-            type="button"
-            className="btn-secondary"
-            onClick={() => void loadDashboard()}
-            disabled={isLoading}
-          >
-            {isLoading ? 'Refreshing...' : 'Refresh'}
-          </button>
-        </header>
-
-        {error && (
-          <div className="alert-error" role="alert">
-            <div>
-              <strong>Could not load dashboard data</strong>
-              <p>{error}</p>
-            </div>
-            <button type="button" className="btn-retry" onClick={() => void loadDashboard()}>
-              Retry
-            </button>
-          </div>
-        )}
-
-        <SummaryCards summary={summary} isLoading={isLoading} />
-
-        <section className="table-section" aria-label="Insurance applications">
-          <div className="section-header">
-            <h2>Applications</h2>
-            {!isLoading && !error && (
-              <span className="record-summary">
-                Showing {applications.length} of {totalCount}
-              </span>
-            )}
-          </div>
-
-          <ApplicationTable
-            applications={applications}
-            isLoading={isLoading}
-            emptyMessage={
-              error
-                ? 'Application records are unavailable while the API error persists.'
-                : 'No insurance applications found.'
-            }
-          />
-        </section>
-      </div>
+    <div className="app-shell">
+      <Navbar route={route} onNavigate={navigate} />
+      <main className="page">{renderPage()}</main>
     </div>
+  )
+}
+
+function App() {
+  return (
+    <AuthProvider>
+      <AppRouter />
+    </AuthProvider>
   )
 }
 

@@ -4,28 +4,14 @@ import type {
   InsuranceApplication,
   PagedResponse,
 } from '../types/insurance'
-
-const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') ?? ''
-
-async function readErrorMessage(response: Response): Promise<string> {
-  try {
-    const body = (await response.json()) as { detail?: string; title?: string }
-    return body.detail || body.title || `Request failed with status ${response.status}.`
-  } catch {
-    return `Request failed with status ${response.status}.`
-  }
-}
+import { API_BASE, ensureOk } from './apiClient'
 
 export async function fetchDashboardSummary(signal?: AbortSignal): Promise<DashboardSummary> {
   const response = await fetch(`${API_BASE}/api/dashboard/summary`, {
     headers: { Accept: 'application/json' },
     signal,
   })
-
-  if (!response.ok) {
-    throw new Error(await readErrorMessage(response))
-  }
-
+  await ensureOk(response)
   return (await response.json()) as DashboardSummary
 }
 
@@ -46,10 +32,6 @@ export async function fetchDashboardApplications(
     headers: { Accept: 'application/json' },
     signal,
   })
-
-  if (!response.ok) {
-    throw new Error(await readErrorMessage(response))
-  }
-
+  await ensureOk(response)
   return (await response.json()) as PagedResponse<InsuranceApplication>
 }
