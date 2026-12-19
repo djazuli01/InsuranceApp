@@ -1,4 +1,6 @@
 @InsuranceApp.Api_HostAddress = http://localhost:5283
+@accessToken = REPLACE_WITH_ACCESS_TOKEN
+@refreshToken = REPLACE_WITH_REFRESH_TOKEN
 
 GET {{InsuranceApp.Api_HostAddress}}/api/health
 Accept: application/json
@@ -19,6 +21,24 @@ Content-Type: application/json
 {
   "username": "john.doe",
   "password": "Password123"
+}
+
+### Refresh access token (requires valid Bearer access token)
+POST {{InsuranceApp.Api_HostAddress}}/api/auth/refresh
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refreshToken}}"
+}
+
+### Logout (requires valid Bearer access token)
+POST {{InsuranceApp.Api_HostAddress}}/api/auth/logout
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refreshToken}}"
 }
 
 ###

@@ -49,6 +49,28 @@ public static partial class AuthValidation
         return errors;
     }
 
+    public static Dictionary<string, string[]> ValidateRefreshToken(RefreshTokenRequest? request)
+    {
+        return ValidateRequiredRefreshToken(request?.RefreshToken);
+    }
+
+    public static Dictionary<string, string[]> ValidateLogout(LogoutRequest? request)
+    {
+        return ValidateRequiredRefreshToken(request?.RefreshToken);
+    }
+
+    private static Dictionary<string, string[]> ValidateRequiredRefreshToken(string? refreshToken)
+    {
+        var errors = new Dictionary<string, string[]>();
+
+        if (string.IsNullOrWhiteSpace(refreshToken))
+        {
+            errors["refreshToken"] = ["Refresh token is required."];
+        }
+
+        return errors;
+    }
+
     public static string NormalizeUsername(string username) => username.ToUpperInvariant();
 
     private static List<string> ValidateUsername(string? username)

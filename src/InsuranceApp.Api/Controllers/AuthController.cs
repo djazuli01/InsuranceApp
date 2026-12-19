@@ -1,3 +1,4 @@
+using System.IdentityModel.Tokens.Jwt;
 using InsuranceApp.Api.Extensions;
 using InsuranceApp.Api.RateLimiting;
 using InsuranceApp.Application.Auth.DTOs;
@@ -9,7 +10,7 @@ using Microsoft.AspNetCore.RateLimiting;
 namespace InsuranceApp.Api.Controllers;
 
 /// <summary>
-/// Handles user registration and authentication.
+/// Handles user registration, authentication, token refresh, and logout.
 /// </summary>
 [ApiController]
 [Route("api/auth")]
@@ -79,5 +80,84 @@ public class AuthController : ControllerBase
         }
 
         return Ok(result.Value);
+    }
+
+    /// <summary>
+    /// Rotates a valid refresh token and issues a new access token and refresh token pair.
+    /// Requires a valid Bearer access token. Call this endpoint before the access token expires.
+    /// </summary>
+    /// <param name="request">The current refresh token to rotate.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <response code="200">Returns a new access token, refresh token, and expiry timestamp.</response>
+    /// <response code="400">Validation failed (missing refresh token).</response>
+    /// <response code="401">Access token or refresh token is missing, invalid, expired, revoked, or reused.</response>
+    [HttpPost("refresh")]
+    [Authorize]
+    [ProducesResponseType(typeof(LoginResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized, "application/problem+json")]
+    public async Task<ActionResult<LoginResponse>> Refresh(
+        [FromBody] RefreshTokenRequest? request,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetCurrentUserId(out var userId))
+        {
+            return UnauthorizedProblem();
+        }
+
+        var result = await _authService.RefreshAsync(userId, request, cancellationToken);
+        if (!result.IsSuccess)
+        {
+            return this.ToProblemResult(result);
+        }
+
+        return Ok(result.Value);
+    }
+
+    /// <summary>
+    /// Logs out the current session by revoking the provided refresh token. Idempotent.
+    /// Requires a valid Bearer access token.
+    /// </summary>
+    /// <param name="request">The refresh token to revoke.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <response code="204">Logout processed (refresh token revoked or already invalid/revoked).</response>
+    /// <response code="400">Validation failed (missing refresh token).</response>
+    /// <response code="401">Access token is missing or invalid.</response>
+    [HttpPost("logout")]
+    [Authorize]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized, "application/problem+json")]
+    public async Task<IActionResult> Logout(
+        [FromBody] LogoutRequest? request,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetCurrentUserId(out var userId))
+        {
+            return UnauthorizedProblem();
+        }
+
+        var result = await _authService.LogoutAsync(userId, request, cancellationToken);
+        if (!result.IsSuccess)
+        {
+            return this.ToProblemResult(result);
+        }
+
+        return NoContent();
+    }
+
+    private bool TryGetCurrentUserId(out Guid userId)
+    {
+        var subject = User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
+        return Guid.TryParse(subject, out userId);
+    }
+
+    private ActionResult UnauthorizedProblem()
+    {
+        return Problem(
+            statusCode: StatusCodes.Status401Unauthorized,
+            title: "Unauthorized",
+            detail: "A valid Bearer access token is required to access this resource.",
+            type: "https://tools.ietf.org/html/rfc7235#section-3.1");
     }
 }

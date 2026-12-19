@@ -122,4 +122,89 @@ public sealed class AuthService : IAuthService
         return Result<LoginResponse>.Success(
             new LoginResponse(accessToken.Token, refreshTokenRaw, accessToken.ExpiresAt));
     }
+
+    public async Task<Result<LoginResponse>> RefreshAsync(
+        Guid userId,
+        RefreshTokenRequest? request,
+        CancellationToken cancellationToken = default)
+    {
+        var validationErrors = AuthValidation.ValidateRefreshToken(request);
+        if (validationErrors.Count > 0)
+        {
+            return Result<LoginResponse>.ValidationFailure(validationErrors);
+        }
+
+        var now = _dateTimeProvider.UtcNow;
+        var tokenHash = _tokenService.HashRefreshToken(request!.RefreshToken!);
+
+        var existingToken = await _refreshTokenRepository.GetByTokenHashWithUserAsync(tokenHash, cancellationToken);
+        if (existingToken is null || existingToken.UserId != userId)
+        {
+            return Result<LoginResponse>.Unauthorized("Invalid or expired refresh token.");
+        }
+
+        if (existingToken.IsRevoked)
+        {
+            // Reuse of a previously rotated refresh token indicates possible token theft.
+            // Revoke all active refresh tokens for this user immediately.
+            if (existingToken.ReplacedByTokenId.HasValue)
+            {
+                await _refreshTokenRepository.RevokeAllActiveForUserAsync(existingToken.UserId, now, cancellationToken);
+                await _unitOfWork.SaveChangesAsync(cancellationToken);
+            }
+
+            return Result<LoginResponse>.Unauthorized("Invalid or expired refresh token.");
+        }
+
+        if (existingToken.IsExpired(now))
+        {
+            return Result<LoginResponse>.Unauthorized("Invalid or expired refresh token.");
+        }
+
+        var newAccessToken = _tokenService.GenerateAccessToken(existingToken.User);
+        var newRefreshTokenRaw = _tokenService.GenerateRefreshToken();
+
+        var newRefreshTokenEntity = new RefreshToken
+        {
+            Id = Guid.NewGuid(),
+            UserId = existingToken.UserId,
+            TokenHash = _tokenService.HashRefreshToken(newRefreshTokenRaw),
+            CreatedAt = now,
+            ExpiresAt = now.Add(_tokenService.RefreshTokenLifetime)
+        };
+
+        await _refreshTokenRepository.AddAsync(newRefreshTokenEntity, cancellationToken);
+
+        existingToken.RevokedAt = now;
+        existingToken.ReplacedByToken = newRefreshTokenEntity;
+
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return Result<LoginResponse>.Success(
+            new LoginResponse(newAccessToken.Token, newRefreshTokenRaw, newAccessToken.ExpiresAt));
+    }
+
+    public async Task<Result<bool>> LogoutAsync(
+        Guid userId,
+        LogoutRequest? request,
+        CancellationToken cancellationToken = default)
+    {
+        var validationErrors = AuthValidation.ValidateLogout(request);
+        if (validationErrors.Count > 0)
+        {
+            return Result<bool>.ValidationFailure(validationErrors);
+        }
+
+        var tokenHash = _tokenService.HashRefreshToken(request!.RefreshToken!);
+        var existingToken = await _refreshTokenRepository.GetByTokenHashWithUserAsync(tokenHash, cancellationToken);
+
+        if (existingToken is not null && existingToken.UserId == userId && !existingToken.IsRevoked)
+        {
+            existingToken.RevokedAt = _dateTimeProvider.UtcNow;
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+
+        // Logout is idempotent: always return success even if the token is unknown or already revoked.
+        return Result<bool>.Success(true);
+    }
 }
