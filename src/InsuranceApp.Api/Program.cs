@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using InsuranceApp.Api.RateLimiting;
+using InsuranceApp.Api.Serialization;
 using InsuranceApp.Api.Swagger;
 using InsuranceApp.Application;
 using InsuranceApp.Application.Common.Options;
@@ -195,6 +196,7 @@ builder.Services.AddControllers()
     {
         options.JsonSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+        options.JsonSerializerOptions.Converters.Add(new UtcDateTimeOffsetJsonConverter());
     })
     .ConfigureApiBehaviorOptions(options =>
     {

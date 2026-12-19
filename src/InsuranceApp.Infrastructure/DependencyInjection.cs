@@ -41,6 +41,7 @@ public static class DependencyInjection
 
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
+        services.AddScoped<IApplicationRepository, InsuranceApplicationRepository>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
 
         return services;

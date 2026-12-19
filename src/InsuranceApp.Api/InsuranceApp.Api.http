@@ -1,6 +1,7 @@
 @InsuranceApp.Api_HostAddress = http://localhost:5283
 @accessToken = REPLACE_WITH_ACCESS_TOKEN
 @refreshToken = REPLACE_WITH_REFRESH_TOKEN
+@applicationId = 00000000-0000-0000-0000-000000000000
 
 GET {{InsuranceApp.Api_HostAddress}}/api/health
 Accept: application/json
@@ -40,5 +41,44 @@ Content-Type: application/json
 {
   "refreshToken": "{{refreshToken}}"
 }
+
+### Create insurance application
+POST {{InsuranceApp.Api_HostAddress}}/api/applications
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "applicationNumber": "APP-0001",
+  "customerName": "Budi Santoso",
+  "productCode": "LIFE-01",
+  "premium": 1200.00
+}
+
+### Get applications (paginated, filtered, sorted)
+GET {{InsuranceApp.Api_HostAddress}}/api/applications?page=1&pageSize=10&status=Submitted&sort=createdAt%20desc
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### Get application by ID
+GET {{InsuranceApp.Api_HostAddress}}/api/applications/{{applicationId}}
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### Update application
+PUT {{InsuranceApp.Api_HostAddress}}/api/applications/{{applicationId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "applicationNumber": "APP-0001",
+  "customerName": "Budi Santoso",
+  "productCode": "LIFE-01",
+  "premium": 1350.50,
+  "status": "Underwriting"
+}
+
+### Delete application
+DELETE {{InsuranceApp.Api_HostAddress}}/api/applications/{{applicationId}}
+Authorization: Bearer {{accessToken}}
 
 ###
