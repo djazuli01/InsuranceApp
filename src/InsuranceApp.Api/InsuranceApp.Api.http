@@ -3,4 +3,22 @@
 GET {{InsuranceApp.Api_HostAddress}}/api/health
 Accept: application/json
 
+### Register a new user
+POST {{InsuranceApp.Api_HostAddress}}/api/auth/register
+Content-Type: application/json
+
+{
+  "username": "john.doe",
+  "password": "Password123"
+}
+
+### Login with credentials
+POST {{InsuranceApp.Api_HostAddress}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "john.doe",
+  "password": "Password123"
+}
+
 ###
