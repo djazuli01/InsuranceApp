@@ -1,55 +1,105 @@
-import { useEffect, useState } from 'react'
-
-interface HealthResponse {
-  status: string
-  database: string
-  environment: string
-  timestampUtc: string
-}
+import { useCallback, useEffect, useState } from 'react'
+import { fetchDashboardApplications, fetchDashboardSummary } from './api/dashboardApi'
+import { ApplicationTable } from './components/ApplicationTable'
+import { SummaryCards } from './components/SummaryCards'
+import type { DashboardSummary, InsuranceApplication } from './types/insurance'
 
 function App() {
-  const [health, setHealth] = useState<HealthResponse | null>(null)
+  const [summary, setSummary] = useState<DashboardSummary | null>(null)
+  const [applications, setApplications] = useState<InsuranceApplication[]>([])
+  const [totalCount, setTotalCount] = useState(0)
+  const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    fetch('/api/health')
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`)
-        return res.json() as Promise<HealthResponse>
-      })
-      .then(setHealth)
-      .catch(() => setError('Backend API is not reachable right now.'))
+  const loadDashboard = useCallback(async (signal?: AbortSignal) => {
+    setIsLoading(true)
+    setError(null)
+
+    try {
+      const [summaryData, applicationsPage] = await Promise.all([
+        fetchDashboardSummary(signal),
+        fetchDashboardApplications({ page: 1, pageSize: 10, sort: 'createdAt desc' }, signal),
+      ])
+
+      setSummary(summaryData)
+      setApplications(applicationsPage.data)
+      setTotalCount(applicationsPage.totalCount)
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return
+      }
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to load dashboard data. Please try again.',
+      )
+    } finally {
+      if (!signal?.aborted) {
+        setIsLoading(false)
+      }
+    }
   }, [])
 
-  return (
-    <main className="container">
-      <h1>Insurance Application Dashboard</h1>
-      <p className="subtitle">
-        Project initialized — dashboard features will be added in upcoming milestones.
-      </p>
+  useEffect(() => {
+    const controller = new AbortController()
+    void loadDashboard(controller.signal)
+    return () => controller.abort()
+  }, [loadDashboard])
 
-      <section className="card">
-        <h2>API Status</h2>
-        {error && <p className="status-error">{error}</p>}
-        {!error && !health && <p className="status-loading">Checking backend connection...</p>}
-        {health && (
-          <dl className="status-list">
+  return (
+    <div className="page">
+      <div className="container">
+        <header className="dashboard-header">
+          <div>
+            <p className="eyebrow">Overview</p>
+            <h1>Insurance Application Dashboard</h1>
+          </div>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => void loadDashboard()}
+            disabled={isLoading}
+          >
+            {isLoading ? 'Refreshing...' : 'Refresh'}
+          </button>
+        </header>
+
+        {error && (
+          <div className="alert-error" role="alert">
             <div>
-              <dt>Status</dt>
-              <dd>{health.status}</dd>
+              <strong>Could not load dashboard data</strong>
+              <p>{error}</p>
             </div>
-            <div>
-              <dt>Database</dt>
-              <dd>{health.database}</dd>
-            </div>
-            <div>
-              <dt>Environment</dt>
-              <dd>{health.environment}</dd>
-            </div>
-          </dl>
+            <button type="button" className="btn-retry" onClick={() => void loadDashboard()}>
+              Retry
+            </button>
+          </div>
         )}
-      </section>
-    </main>
+
+        <SummaryCards summary={summary} isLoading={isLoading} />
+
+        <section className="table-section" aria-label="Insurance applications">
+          <div className="section-header">
+            <h2>Applications</h2>
+            {!isLoading && !error && (
+              <span className="record-summary">
+                Showing {applications.length} of {totalCount}
+              </span>
+            )}
+          </div>
+
+          <ApplicationTable
+            applications={applications}
+            isLoading={isLoading}
+            emptyMessage={
+              error
+                ? 'Application records are unavailable while the API error persists.'
+                : 'No insurance applications found.'
+            }
+          />
+        </section>
+      </div>
+    </div>
   )
 }
 

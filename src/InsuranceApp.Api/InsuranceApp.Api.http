@@ -2,6 +2,7 @@
 @accessToken = REPLACE_WITH_ACCESS_TOKEN
 @refreshToken = REPLACE_WITH_REFRESH_TOKEN
 @applicationId = 00000000-0000-0000-0000-000000000000
+@imageId = 00000000-0000-0000-0000-000000000000
 
 GET {{InsuranceApp.Api_HostAddress}}/api/health
 Accept: application/json
@@ -80,5 +81,26 @@ Content-Type: application/json
 ### Delete application
 DELETE {{InsuranceApp.Api_HostAddress}}/api/applications/{{applicationId}}
 Authorization: Bearer {{accessToken}}
+
+### List application images
+GET {{InsuranceApp.Api_HostAddress}}/api/applications/{{applicationId}}/images
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### Get image binary content
+GET {{InsuranceApp.Api_HostAddress}}/api/images/{{imageId}}
+Authorization: Bearer {{accessToken}}
+
+### Delete image
+DELETE {{InsuranceApp.Api_HostAddress}}/api/images/{{imageId}}
+Authorization: Bearer {{accessToken}}
+
+### Public dashboard summary
+GET {{InsuranceApp.Api_HostAddress}}/api/dashboard/summary
+Accept: application/json
+
+### Public dashboard applications listing
+GET {{InsuranceApp.Api_HostAddress}}/api/dashboard/applications?page=1&pageSize=10&sort=createdAt%20desc
+Accept: application/json
 
 ###

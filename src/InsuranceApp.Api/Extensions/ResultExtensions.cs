@@ -45,6 +45,12 @@ public static class ResultExtensions
                 detail: result.ErrorMessage,
                 type: "https://tools.ietf.org/html/rfc7231#section-6.5.8"),
 
+            ErrorType.PayloadTooLarge => controller.Problem(
+                statusCode: StatusCodes.Status413PayloadTooLarge,
+                title: "Payload Too Large",
+                detail: result.ErrorMessage,
+                type: "https://tools.ietf.org/html/rfc7231#section-6.5.11"),
+
             _ => controller.Problem(
                 statusCode: StatusCodes.Status500InternalServerError,
                 title: "Internal Server Error",

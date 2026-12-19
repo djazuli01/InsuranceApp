@@ -6,7 +6,8 @@ public enum ErrorType
     Unauthorized,
     Forbidden,
     NotFound,
-    Conflict
+    Conflict,
+    PayloadTooLarge
 }
 
 public sealed class Result<T>
@@ -52,4 +53,7 @@ public sealed class Result<T>
 
     public static Result<T> Forbidden(string message) =>
         new(Common.ErrorType.Forbidden, message);
+
+    public static Result<T> PayloadTooLarge(string message) =>
+        new(Common.ErrorType.PayloadTooLarge, message);
 }
