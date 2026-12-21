@@ -12,6 +12,7 @@ using InsuranceApp.Infrastructure;
 using InsuranceApp.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 
@@ -261,18 +262,38 @@ builder.Services.AddSwaggerGen(options =>
     });
 
     options.OperationFilter<BearerSecurityOperationFilter>();
+    options.SchemaFilter<SwaggerExamplesSchemaFilter>();
 
-    var xmlFile = $"{Assembly.GetExecutingAssembly().GetName().Name}.xml";
-    var xmlPath = Path.Combine(AppContext.BaseDirectory, xmlFile);
-    if (File.Exists(xmlPath))
+    var apiXmlFile = $"{Assembly.GetExecutingAssembly().GetName().Name}.xml";
+    var apiXmlPath = Path.Combine(AppContext.BaseDirectory, apiXmlFile);
+    if (File.Exists(apiXmlPath))
     {
-        options.IncludeXmlComments(xmlPath);
+        options.IncludeXmlComments(apiXmlPath);
+    }
+
+    var appXmlFile = $"{typeof(InsuranceApp.Application.DependencyInjection).Assembly.GetName().Name}.xml";
+    var appXmlPath = Path.Combine(AppContext.BaseDirectory, appXmlFile);
+    if (File.Exists(appXmlPath))
+    {
+        options.IncludeXmlComments(appXmlPath);
     }
 });
 
 var app = builder.Build();
 
-if (app.Environment.IsDevelopment() || app.Environment.IsStaging())
+// Optional automatic database migrations (useful in containerized deployments).
+if (app.Configuration.GetValue("Database:AutoMigrate", false))
+{
+    using var scope = app.Services.CreateScope();
+    var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+    await dbContext.Database.MigrateAsync();
+}
+
+var swaggerEnabled = app.Configuration.GetValue<bool?>(
+    "Swagger:Enabled",
+    app.Environment.IsDevelopment() || app.Environment.IsStaging()) ?? false;
+
+if (swaggerEnabled)
 {
     app.UseSwagger();
     app.UseSwaggerUI(options =>
@@ -281,13 +302,18 @@ if (app.Environment.IsDevelopment() || app.Environment.IsStaging())
         options.RoutePrefix = "swagger";
     });
 }
-else
+
+if (!app.Environment.IsDevelopment() && !app.Environment.IsStaging())
 {
     app.UseExceptionHandler();
     app.UseHsts();
 }
 
-if (!app.Environment.IsDevelopment())
+var useHttpsRedirection = app.Configuration.GetValue<bool?>(
+    "Security:UseHttpsRedirection",
+    !app.Environment.IsDevelopment()) ?? false;
+
+if (useHttpsRedirection)
 {
     app.UseHttpsRedirection();
 }
